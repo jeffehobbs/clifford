@@ -8,7 +8,7 @@ const HITS_PER_PIXEL = 1500; // a still picture is finished at this average
 const WALK_VS = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 p;
-uniform vec4 k; uniform vec4 view; uniform vec3 seed; uniform float size, wheel; uniform int warm;
+uniform vec4 k; uniform vec4 view; uniform vec3 seed; uniform float wheel; uniform int warm;
 uniform highp sampler2D hues;
 out vec2 next; out vec2 tint;
 vec2 f(vec2 q){ return vec2(sin(k.x*q.y)+k.z*cos(k.x*q.x), sin(k.y*q.x)+k.w*cos(k.y*q.y)); }
@@ -21,7 +21,7 @@ void main(){
   float t = wheel > 0.0 ? fract(far*wheel) : smoothstep(0.02,0.75,far/(2.0*length(1.0+abs(k.zw))));
   tint = texelFetch(hues,ivec2(int(t*255.0),0),0).yz;
   gl_Position = vec4(next*view.xy+view.zw,0,1);
-  gl_PointSize = size;
+  gl_PointSize = 1.0;
 }`;
 const WALK_FS = `#version 300 es
 precision highp float;
@@ -161,7 +161,7 @@ export class Renderer {
   get done() { return this.total > HITS_PER_PIXEL * this.canvas.width * this.canvas.height; }
 
   // keep: share of the earlier picture carried into this one (1 while still, less in motion).
-  accumulate(p, view, passes, keep, size) {
+  accumulate(p, view, passes, keep) {
     const gl = this.gl, { width: w, height: h } = this.canvas;
     if (!this.total) keep = 0;
     this.total *= keep;
@@ -172,7 +172,6 @@ export class Renderer {
       gl.useProgram(prog);
       gl.uniform4f(u.k, p.a, p.b, p.c, p.d);
       gl.uniform4f(u.view, (2 * view.scale) / w, (-2 * view.scale) / h, (-2 * view.scale * view.x) / w, (2 * view.scale * view.y) / h); // y grows downward, like the original picture
-      gl.uniform1f(u.size, size);
       gl.uniform1f(u.wheel, this.wheel);
       this.bind(u, { hues: this.hueTex });
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.targets[0].fb);

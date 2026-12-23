@@ -7,16 +7,26 @@ export const step = (x, y, { a, b, c, d }) => [
 // |sin| <= 1 and |cos| <= 1, so no orbit can leave this box.
 export const extent = ({ c, d }) => [1 + Math.abs(c), 1 + Math.abs(d)];
 
-// Number of points in the loop the orbit settles into, or 0 if it never repeats.
-export function settlesInto(p, maxPeriod = 64) {
-  let x = 0.1, y = 0.1;
-  for (let i = 0; i < 6000; i++) [x, y] = step(x, y, p);
-  const x0 = x, y0 = y;
-  for (let n = 1; n <= maxPeriod; n++) {
-    [x, y] = step(x, y, p);
-    if (Math.abs(x - x0) + Math.abs(y - y0) < 1e-7) return n;
+// True when orbits collapse onto a point, a short loop or a few specks: nothing worth drawing.
+// Several starts, because one can fall into a loop while the rest roam.
+const STARTS = [[0.1, 0.1], [-1.3, 0.7], [0.9, -1.6]];
+const cells = new Uint32Array(64 * 64);
+let stamp = 0;
+export function collapses(p) {
+  const [ex, ey] = extent(p);
+  for (let [x, y] of STARTS) {
+    let seen = 0;
+    stamp++;
+    for (let i = 0; i < 4000; i++) {
+      const nx = Math.sin(p.a * y) + p.c * Math.cos(p.a * x);
+      y = Math.sin(p.b * x) + p.d * Math.cos(p.b * y);
+      x = nx;
+      if (i < 2500) continue;
+      const cell = ((y / ey + 1) * 31.99 | 0) * 64 + ((x / ex + 1) * 31.99 | 0);
+      if (cells[cell] !== stamp) { cells[cell] = stamp; if (++seen > 60) return false; }
+    }
   }
-  return 0;
+  return true;
 }
 
 // Visit counts on a size x size grid (row 0 at the top).
@@ -39,7 +49,7 @@ export function randomShape(rand = Math.random) {
   let p;
   for (let i = 0; i < 300; i++) {
     p = { a: pick(1.1, 2.1), b: pick(1.1, 2.1), c: pick(0.3, 2), d: pick(0.3, 2) };
-    if (settlesInto(p)) continue;
+    if (collapses(p)) continue;
     const filled = histogram(p, 48, 12000).reduce((n, v) => n + (v > 0), 0);
     if (filled > 48 * 48 * 0.4) break; // reject thin, wiry orbits
   }

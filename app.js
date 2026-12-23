@@ -1,4 +1,4 @@
-import { extent, settlesInto, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
+import { extent, collapses, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
 import { SCHEMES, gradient, labGradient } from './schemes.js';
 import { Renderer } from './renderer.js';
 
@@ -24,8 +24,9 @@ let lastSwept = [];   // what "Animate" resumes
 let dirty = true;     // values changed since last frame
 let repaint = true;   // only colors changed
 let moved = true;     // view changed
-let dot = 1;          // point size, bigger when the orbit is only a few points
-const now = () => performance.now() / 1000;
+let skipped = 0;      // seconds of sweep passed over because the shape collapsed there
+let searched = 0;     // how much of that was since the last good shape
+const now = () => performance.now() / 1000 + skipped; // the sweeps' clock
 
 /* ---------- values and sweeps ---------- */
 const rows = {};
@@ -150,7 +151,7 @@ function goTo(p) {
   showAnimate();
   resetView();
   if (calm.matches) { Object.assign(state, p); dirty = true; }
-  else morph = { from: { ...state }, to: p, start: now() };
+  else morph = { from: { ...state }, to: p, start: performance.now() / 1000 };
   saveSoon(p);
 }
 
@@ -214,8 +215,7 @@ let dpr = 1;
 function fit() {
   const [ex, ey] = extent(state);
   const w = canvas.width, h = canvas.height;
-  // Leave room at the bottom for the formula.
-  view.scale = Math.min((w * 0.47) / ex, (h * 0.44) / ey) * view.zoom;
+  view.scale = Math.min((w * 0.47) / ex, (h * 0.47) / ey) * view.zoom;
 }
 function resetView() { view.x = view.y = 0; view.zoom = 1; viewChanged(); }
 function viewChanged() {
@@ -309,7 +309,7 @@ function load() {
 addEventListener('hashchange', () => { morph = null; load(); });
 
 /* ---------- frame loop ---------- */
-let renderer = null, passes = 4, lastFrame = 0, slow = 16, lastCheck = 0;
+let renderer = null, passes = 4, lastFrame = 0, slow = 16, hold = false;
 function resize() {
   const box = stage.getBoundingClientRect();
   dpr = Math.min(devicePixelRatio || 1, 2);
@@ -318,12 +318,28 @@ function resize() {
   renderer.resize(w, h);
   moved = true;
 }
-function checkOrbit() {
-  const n = settlesInto(state);
-  dot = n ? 5 * dpr : 1;
-  const el = $('#notice');
-  el.hidden = !n;
-  if (n) el.textContent = n === 1 ? 'These values settle onto a single point. Try nudging a or b.' : `These values settle into a loop of ${n} points. Try nudging a or b.`;
+// Blank the canvas and say why, rather than show a lone speck.
+function setBlank(on, text) {
+  document.body.classList.toggle('blank', on);
+  $('#save').disabled = on;
+  $('#notice').hidden = !on;
+  if (on) $('#notice').textContent = text;
+}
+// Move sweeps to time t, fast-forwarding past stretches where the shape collapses.
+// Returns false while still searching, so the last good picture stays up.
+function sweepTo(t) {
+  const on = active();
+  const at = (time) => ({ ...state, ...Object.fromEntries(on.map((k) => [k, sweepValue(sweeps[k], time)])) });
+  const longest = Math.max(...on.map((k) => sweeps[k].seconds));
+  for (let i = 0; i < 12; i++) {
+    const p = at(t + skipped);
+    const bad = collapses(p);
+    if (!bad) searched = 0;
+    if (!bad || searched > longest) { Object.assign(state, p); return true; }
+    skipped += 0.05;
+    searched += 0.05;
+  }
+  return false;
 }
 function frame(ms) {
   requestAnimationFrame(frame);
@@ -334,7 +350,7 @@ function frame(ms) {
     if (u === 1) morph = null;
     dirty = true;
   }
-  for (const k of KEYS) if (sweeps[k].on) { state[k] = sweepValue(sweeps[k], t); dirty = true; }
+  if (active().length && sweepTo(t)) dirty = true;
 
   slow += (Math.min(100, ms - lastFrame) - slow) * 0.15;
   lastFrame = ms;
@@ -342,17 +358,23 @@ function frame(ms) {
   const settled = !morph && !active().length;
   if (dirty) {
     showValues();
-    if (settled || t - lastCheck > 0.25) { checkOrbit(); lastCheck = t; }
     renderer.scatter();
+    const bad = collapses(state);
+    // Mid-morph, hold the last good picture; the shape at the end is always a full one.
+    hold = bad;
+    if (!morph) {
+      setBlank(bad, settled ? 'These values collapse to a few points, so there’s nothing to draw. Try nudging a or b.'
+        : 'Every shape in this range collapses to a few points. Try a wider range.');
+    }
   }
   if (dirty || moved) fit();
-  if (moved || (changed && settled)) renderer.clear();
+  if (!hold && (moved || (changed && settled))) renderer.clear();
   dirty = moved = false;
 
-  if (!renderer.done) {
+  if (!hold && !renderer.done) {
     // Spend whatever the display's frame rate leaves us.
     passes = clamp(passes * (slow < 17.5 ? 1.04 : slow > 19 ? 0.85 : 1), 1, 48);
-    renderer.accumulate(state, view, Math.round(passes), changed ? 0.6 : 1, dot);
+    renderer.accumulate(state, view, Math.round(passes), changed ? 0.6 : 1);
     repaint = true;
   }
   if (repaint) renderer.present(state, view, state.exposure, state.byJump);

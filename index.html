@@ -14,16 +14,12 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main class="stage" id="stage">
   <canvas id="view" tabindex="0" role="img" aria-label="Clifford attractor. Drag to pan, scroll or pinch to zoom."></canvas>
-  <div class="formula" id="formula" aria-hidden="true">
-    <p><i>x</i> ← sin(<b data-v="a"></b> <i>y</i>) <span data-s="c"></span> <b data-v="c"></b> cos(<b data-v="a"></b> <i>x</i>)</p>
-    <p><i>y</i> ← sin(<b data-v="b"></b> <i>x</i>) <span data-s="d"></span> <b data-v="d"></b> cos(<b data-v="b"></b> <i>y</i>)</p>
-  </div>
   <p class="notice" id="notice" role="status" hidden></p>
   <div class="stage-tools">
     <button id="resetView" hidden>Reset view</button>
@@ -32,7 +28,13 @@
 </main>
 
 <aside class="panel" id="panel" aria-label="Controls">
-  <h1>Clifford Attractor</h1>
+  <header>
+    <h1>Clifford Attractor</h1>
+    <div class="formula" id="formula" aria-hidden="true">
+      <p><i>x</i> ← sin(<b data-v="a"></b> <i>y</i>) <span data-s="c"></span> <b data-v="c"></b> cos(<b data-v="a"></b> <i>x</i>)</p>
+      <p><i>y</i> ← sin(<b data-v="b"></b> <i>x</i>) <span data-s="d"></span> <b data-v="d"></b> cos(<b data-v="b"></b> <i>y</i>)</p>
+    </div>
+  </header>
 
   <section aria-label="Values">
     <div id="params"></div>

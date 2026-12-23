@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
-import { step, extent, settlesInto, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
+import { step, extent, collapses, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
 import { SCHEMES, gradient, rgb } from '../schemes.js';
 
 const original = { a: 1.5, b: -1.8, c: 1.6, d: 2 };
 assert.deepEqual(step(0, 0, original), [1.6, 2]);
-assert.equal(settlesInto(original), 0);
-assert.ok(settlesInto({ a: 0, b: 0, c: 1, d: 1 }) === 1);
+assert.equal(collapses(original), false);
+assert.ok(collapses({ a: 0, b: 0, c: 1, d: 1 }));
 let [x, y] = [0.1, 0.1];
 const [ex, ey] = extent(original);
 for (let i = 0; i < 1e5; i++) { [x, y] = step(x, y, original); assert.ok(Math.abs(x) <= ex && Math.abs(y) <= ey); }
 assert.equal(histogram(original, 64, 10050).reduce((s, v) => s + v), 9999);
-for (let i = 0; i < 20; i++) assert.equal(settlesInto(randomShape()), 0);
+for (let i = 0; i < 20; i++) assert.equal(collapses(randomShape()), false);
 const s = { from: 1, to: 2, seconds: 20, phase: 0 };
 s.phase = sweepPhase(s, 1.3, 77);
 assert.ok(Math.abs(sweepValue(s, 77) - 1.3) < 1e-9);
