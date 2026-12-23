@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { step, extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
+import { TUNINGS, PHRASE, tuning, fifth, settle, noteAt, rootFor } from '../music.js';
 import { SCHEMES, gradient, rgb } from '../schemes.js';
 
 const original = { a: 1.5, b: -1.8, c: 1.6, d: 2 };
@@ -24,5 +25,17 @@ for (const c of SCHEMES) {
   assert.deepEqual([...gradient(c.ramp).slice(0, 3)], rgb(c.ramp[0]), c.id);
   assert.ok(contrast(c.ramp[0], c.ink) >= 7, `${c.id} ink`);
   assert.ok(contrast(c.ramp[0], c.accent) >= 4.5, `${c.id} accent ${contrast(c.ramp[0], c.accent)}`);
+}
+// Music: notes stay on the scale and in range, and tunings are the ones claimed.
+assert.ok(Math.abs(fifth(1) - 720) < 1e-9 && Math.abs(fifth(2) - 686) < 1e-9 && Math.abs(fifth(1.5) - 703) < 1e-9);
+for (const id of Object.keys(TUNINGS)) for (let n = 0; n < 200; n++) {
+  const p = n ? randomShape(Math.random) : original, t = tuning(id, p), start = settle(p);
+  if (n > 20) break;
+  assert.ok(rootFor(p, start, t) in t.roots);
+  for (let i = 0; i < PHRASE; i++) {
+    const k = noteAt(p, start, i, t), within = ((k.pitch % t.period) + t.period) % t.period;
+    assert.ok(t.scale.some((s) => Math.abs(s - within) < 1e-6 || Math.abs(t.period - within) < 1e-6), id);
+    assert.ok(Math.abs(k.pitch) < 2200 && k.jump >= 0 && k.jump <= 1);
+  }
 }
 console.log('ok');

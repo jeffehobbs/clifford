@@ -20,6 +20,7 @@
 <body>
 <main class="stage" id="stage">
   <canvas id="view" tabindex="0" role="img" aria-label="Clifford attractor. Drag to pan, scroll or pinch to zoom."></canvas>
+  <canvas id="notes" aria-hidden="true"></canvas>
   <p class="notice" id="notice" role="status" hidden></p>
   <div class="stage-tools">
     <button id="resetView" hidden>Reset view</button>
@@ -41,6 +42,20 @@
     <div class="actions">
       <button class="primary" id="animate">Animate all</button>
       <button id="surprise">Surprise me</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Sound</h2>
+    <div class="soundbar">
+      <button id="sound" aria-pressed="false">Play sound</button>
+      <input type="range" id="volume" min="0" max="1" step="0.01" value="0.7" aria-label="Volume" data-tip="Volume">
+    </div>
+    <div class="segmented tunings" role="radiogroup" aria-label="Tuning">
+      <label data-tip="The value of a sets the size of the fifth, so sweeping a bends the whole scale"><input type="radio" name="tuning" value="a" checked><span>Follows <i>a</i></span></label>
+      <label data-tip="Notes 8 to 14 of the overtone series"><input type="radio" name="tuning" value="overtones"><span>Overtones</span></label>
+      <label data-tip="Five notes built on sevenths: 7:6, 4:3, 3:2, 7:4"><input type="radio" name="tuning" value="septimal"><span>Septimal</span></label>
+      <label data-tip="No octaves: the scale repeats at 3:1"><input type="radio" name="tuning" value="bohlen"><span>Bohlen–Pierce</span></label>
     </div>
   </section>
 
@@ -77,7 +92,8 @@
     <p><i>y</i><sub>n+1</sub> = sin(<i>b x</i><sub>n</sub>) + <i>d</i> cos(<i>b y</i><sub>n</sub>)</p>
   </div>
   <p>The equations are attributed to Clifford Pickover. The opening view recreates <a href="https://commons.wikimedia.org/wiki/File:Clifford_att1.png">an image by Yami89</a>, shown in Denise Gaskins’ story <a href="https://denisegaskins.com/alexandria-jones-and-the-strange-attractor/">Alexandria Jones and the Strange Attractor</a>. Several of the shapes use values published by <a href="https://paulbourke.net/fractals/clifford/">Paul Bourke</a>. The prismatic coloring follows <a href="https://observablehq.com/@rreusser/clifford-and-de-jong-attractors-revised-coloring">a notebook by Ricky Reusser</a>.</p>
-  <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>R</kbd> surprises, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
+  <p>Sound plays the same equations slowly. Each step lands on the picture and sounds a note: left is low, right is high, and longer jumps are louder. <i>a</i> tunes the scale, <i>b</i> sets the pace and <i>c</i> widens the melody. Every eight notes the walk goes back to where it began, so while a value sweeps you hear the same phrase drift into a new one. A second voice plays it at a third of the speed.</p>
+  <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>M</kbd> plays or stops the sound, <kbd>R</kbd> surprises, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
   <form method="dialog"><button class="primary">Close</button></form>
 </dialog>
 <div class="tip" id="tip" role="tooltip" hidden></div>

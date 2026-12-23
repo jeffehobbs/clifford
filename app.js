@@ -1,6 +1,8 @@
 import { extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
 import { SCHEMES, gradient, labGradient } from './schemes.js';
 import { Renderer } from './renderer.js';
+import { Sound } from './sound.js';
+import { TUNINGS } from './music.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const KEYS = ['a', 'b', 'c', 'd'];
@@ -265,6 +267,78 @@ canvas.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+/* ---------- sound ---------- */
+const notesCanvas = $('#notes'), pen = notesCanvas.getContext('2d');
+let audio = null, playing = false, struck = [], quiet;
+const volume = () => (+$('#volume').value) ** 1.6;
+async function toggleSound() {
+  playing = !playing;
+  const b = $('#sound');
+  b.textContent = playing ? 'Stop sound' : 'Play sound';
+  b.setAttribute('aria-pressed', playing);
+  clearTimeout(quiet);
+  if (!playing) {
+    audio?.fade(0, 1.2);
+    quiet = setTimeout(() => { audio?.ctx.suspend(); struck = []; }, 1600);
+    return;
+  }
+  if (!audio) {
+    // Lets an iPhone play with its ring switch off.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    audio = new Sound(new AudioContext({ latencyHint: 'playback' }), tuningId());
+  }
+  await audio.ctx.resume();
+  if (!playing) return;
+  audio.next = Math.max(audio.next, audio.ctx.currentTime + 0.1);
+  audio.fade(volume(), 0.8);
+}
+const tuningId = () => $('[name=tuning]:checked').value;
+setInterval(() => {
+  if (!playing || audio?.ctx.state !== 'running') return;
+  // Hidden tabs wake about once a second, so look further ahead there.
+  const now = audio.ctx.currentTime;
+  audio.next = Math.max(audio.next, now);
+  audio.pump(now + (document.hidden ? 2.5 : 0.25), document.body.classList.contains('blank') ? null : { ...state }, (n) => struck.push(n));
+}, 60);
+
+// Each note lights the spot it came from, with a line along the jump that made it.
+const GLOW = 1.3;
+function drawNotes() {
+  const w = canvas.width, h = canvas.height;
+  if (notesCanvas.width !== w || notesCanvas.height !== h) { notesCanvas.width = w; notesCanvas.height = h; }
+  else pen.clearRect(0, 0, w, h);
+  if (!struck.length) return;
+  const heard = audio.ctx.currentTime - (audio.ctx.outputLatency || 0);
+  struck = struck.filter((n) => heard - n.at < GLOW);
+  const at = (x, y) => [w / 2 + (x - view.x) * view.scale, h / 2 + (y - view.y) * view.scale];
+  for (const n of struck) {
+    const age = (heard - n.at) / GLOW;
+    if (age < 0) continue;
+    const [x, y] = at(n.x, n.y), left = (1 - age) ** 2, size = (n.voice ? 11 : 6.5) * dpr * (0.6 + 0.6 * n.level);
+    pen.strokeStyle = pen.fillStyle = state.scheme.ink;
+    // A paper-colored edge keeps the mark readable where the picture is dense.
+    pen.globalAlpha = left * 0.7;
+    pen.strokeStyle = state.scheme.ramp[0];
+    pen.lineWidth = 6 * dpr;
+    pen.beginPath(); pen.arc(x, y, size, 0, 7); pen.stroke();
+    pen.strokeStyle = state.scheme.ink;
+    if (!n.voice) {
+      pen.globalAlpha = left * 0.45;
+      pen.lineWidth = 1.25 * dpr;
+      pen.beginPath(); pen.moveTo(...at(n.px, n.py)); pen.lineTo(x, y); pen.stroke();
+      pen.globalAlpha = left;
+      pen.beginPath(); pen.arc(x, y, size, 0, 7); pen.fill();
+    }
+    pen.globalAlpha = left;
+    pen.lineWidth = 2 * dpr;
+    pen.beginPath(); pen.arc(x, y, size * (1.3 + (calm.matches ? 0 : age * 3)), 0, 7); pen.stroke();
+  }
+  pen.globalAlpha = 1;
+}
+$('#sound').onclick = toggleSound;
+$('#volume').oninput = () => { if (playing) audio?.fade(volume(), 0.1); };
+document.querySelectorAll('[name=tuning]').forEach((r) => { r.onchange = () => { if (audio) audio.id = r.value; saveSoon(); }; });
+
 /* ---------- link state ---------- */
 let saveTimer;
 function link(p = state) {
@@ -275,6 +349,7 @@ function link(p = state) {
   }
   q.set('color', state.scheme.id);
   q.set('by', state.byJump ? 'jump' : 'density');
+  if (tuningId() !== 'a') q.set('tuning', tuningId());
   if (state.exposure) q.set('exposure', state.exposure);
   return '#' + q;
 }
@@ -297,6 +372,8 @@ function load() {
   }
   state.exposure = clamp(+q.get('exposure') || 0, -2.5, 2.5);
   $('#exposure').value = state.exposure;
+  $(`[name=tuning][value=${Object.hasOwn(TUNINGS, q.get('tuning')) ? q.get('tuning') : 'a'}]`).checked = true;
+  if (audio) audio.id = tuningId();
   setScheme(SCHEMES.find((s) => s.id === q.get('color')) || SCHEMES[0]);
   setBy(['jump', 'density'].includes(q.get('by')) ? q.get('by') : state.scheme.by || 'density');
   KEYS.forEach(stopSweep);
@@ -309,7 +386,7 @@ function load() {
 addEventListener('hashchange', () => { morph = null; load(); });
 
 /* ---------- frame loop ---------- */
-let renderer = null, passes = 4, lastFrame = 0, slow = 16, hold = false;
+let renderer = null, passes = 4, lastFrame = 0, slow = 16, hold = false, notesDrawn = false;
 function resize() {
   const box = stage.getBoundingClientRect();
   dpr = Math.min(devicePixelRatio || 1, 2);
@@ -379,6 +456,7 @@ function frame(ms) {
   }
   if (repaint) renderer.present(state, view, state.exposure, state.byJump);
   repaint = false;
+  if (struck.length) { drawNotes(); notesDrawn = true; } else if (notesDrawn) { drawNotes(); notesDrawn = false; }
 }
 
 /* ---------- buttons, keys, tooltips ---------- */
@@ -422,6 +500,7 @@ $('#share').onclick = async () => {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || $('#aboutBox').open || e.target.matches('input[type=number]')) return;
   if (e.key === ' ' && !e.target.closest('button, input, a')) { e.preventDefault(); toggleAnimate(); }
+  else if (e.key === 'm') toggleSound();
   else if (e.key === 'r') goTo(randomShape());
   else if (e.key === 'h') togglePanel();
   else if (e.key === '0') resetView();

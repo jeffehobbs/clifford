@@ -19,7 +19,8 @@ body.bare .panel { display: none; }
 
 .stage { position: relative; min-width: 0; height: 100dvh; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; transition: opacity .25s; }
-.blank #view { opacity: 0; }
+.blank #view, .blank #notes { opacity: 0; }
+#notes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #view:active { cursor: grabbing; }
 .formula { margin-top: 14px; font: 500 18px/1.6 var(--math); white-space: nowrap; }
 .formula b { font-weight: 600; color: var(--accent); }
@@ -77,6 +78,11 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .actions { display: flex; gap: 8px; margin-top: 12px; }
 .actions button { flex: 1; }
 
+.soundbar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: center; margin-bottom: 10px; }
+#sound[aria-pressed=true] { background: var(--accent); color: var(--paper); }
+.segmented.tunings { display: grid; grid-template-columns: 1fr 1fr; }
+.tunings i { font-family: var(--math); }
+
 .shapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .shape { padding: 0; background: none; border-radius: 4px; }
 .shape canvas { display: block; width: 100%; border-radius: 4px; }
@@ -97,7 +103,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .segmented input:checked + span { background: var(--ink); color: var(--paper); }
 .segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-footer { display: flex; gap: 8px; margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding: 12px 0 20px; }
+footer { margin-inline: -6px; display: flex; gap: 8px; margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--paper); padding: 12px 6px 20px; }
 footer button { flex: 1 1 auto; padding-inline: 8px; }
 
 dialog { margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); border: 0; border-radius: 6px; padding: 28px 30px; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.55; }
