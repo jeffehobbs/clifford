@@ -2,7 +2,7 @@
 
 An explorer for the Clifford attractor: **https://jeffehobbs.github.io/clifford/**
 
-![Clifford attractor in the Prism scheme](preview.png)
+![Clifford attractor in the Night prism scheme](preview.png)
 
 ```
 x ← sin(a y) + c cos(a x)

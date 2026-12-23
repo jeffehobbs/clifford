@@ -1,5 +1,5 @@
 :root {
-  --paper: #ffffff; --ink: #0b1d4d; --accent: #1767d8;
+  color-scheme: dark; --paper: #07060f; --ink: #ecebfa; --accent: #8fc7ff;
   --faint: color-mix(in oklab, var(--ink) 16%, var(--paper));
   --soft: color-mix(in oklab, var(--ink) 7%, var(--paper));
   --quiet: color-mix(in oklab, var(--ink) 78%, var(--paper));

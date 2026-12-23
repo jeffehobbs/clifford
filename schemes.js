@@ -4,13 +4,14 @@
 // https://observablehq.com/@rreusser/clifford-and-de-jong-attractors-revised-coloring
 const WHEEL = ['#00bfbf', '#4040ff', '#bf00bf', '#ff4040', '#bfbf00', '#40ff40', '#00bfbf'];
 const turn = (n) => { const w = WHEEL.slice(0, 6), r = [...w.slice(n), ...w.slice(0, n)]; return [...r, r[0]]; };
+// The first one is the default; style.css and index.html start with its colors.
 export const SCHEMES = [
+  { id: 'night', name: 'Night prism', ink: '#ecebfa', accent: '#8fc7ff', by: 'jump', wheel: true,
+    ramp: ['#07060f', '#33306b', '#6f6cc0', '#b8b6ea', '#ffffff'], hues: WHEEL },
   { id: 'ink', name: 'Blue ink', ink: '#0b1d4d', accent: '#1767d8',
     ramp: ['#ffffff', '#a9d2ff', '#3f93f7', '#0f4fc4', '#050f3a'], hues: ['#00a3a3', '#1767d8', '#7a2fd0'] },
   { id: 'prism', name: 'Prism', ink: '#1c1b33', accent: '#5a2fc2', by: 'jump', wheel: true,
     ramp: ['#ffffff', '#c9c6e6', '#8480bd', '#3d3780', '#080617'], hues: WHEEL },
-  { id: 'night', name: 'Night prism', ink: '#ecebfa', accent: '#8fc7ff', by: 'jump', wheel: true,
-    ramp: ['#07060f', '#33306b', '#6f6cc0', '#b8b6ea', '#ffffff'], hues: WHEEL },
   { id: 'cyanotype', name: 'Cyanotype', ink: '#e9f3fb', accent: '#a5d3f2',
     ramp: ['#0d3b66', '#2b6a9c', '#74aed6', '#cfe6f5', '#ffffff'], hues: ['#7fe0d4', '#ffffff', '#ffd9a0'] },
   { id: 'riso', name: 'Riso', ink: '#2b1f78', accent: '#c4125b',
