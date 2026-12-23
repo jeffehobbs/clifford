@@ -159,7 +159,7 @@ export class Sound {
   }
 
   setRoot(tune, root, at) {
-    const key = root + ' ' + tune.chord;
+    const key = root + ' ' + tune.chord + ' ' + tune.partials[1][1].toFixed(2);
     if (this.key !== key) { this.key = key; this.tunePad(tune, root, at); }
   }
 
@@ -176,6 +176,8 @@ export class Sound {
       this.heard = [...this.heard, this.seed].slice(-4);
       this.home = rootFor(p, [this.seed.u], tune);
     }
+    // A negative d turns the lower voice upside down, from the start of a phrase.
+    if (i === 0) this.flip = p.d < 0;
     const first = trace(p, this.seed, land);
     const line = part === 2 ? trace(p, first.end, land) : first;
     const root = tune.roots[(this.home + (part === 2 ? 1 : 0)) % tune.roots.length];
@@ -194,7 +196,7 @@ export class Sound {
     onNote?.({ at, trail, span: beat, life: 3.2 });
     // The same line at half speed, an octave down, keeping to roots and fifths.
     if (i % 4 === 0) {
-      const low = notes[(i / 2 + (part % 2) * SLOTS / 2) % SLOTS], pitch = root + 2400 - tune.period + low.chordal;
+      const low = notes[(i / 2 + (part % 2) * SLOTS / 2) % SLOTS], pitch = root + 2400 - tune.period + (this.flip ? low.mirrored : low.chordal);
       this.pluck(at, pitch < -300 ? pitch + tune.period : pitch, low, tune, i % 8 ? 0.45 : 0.65, 1.3);
       onNote?.({ ...low, at, level: 0.7, voice: 1, life: 1.3 });
     }
@@ -235,8 +237,9 @@ export class Sound {
       }
       // The same phrase at a third of the speed, an octave down.
       if (this.count % 3 === 0) {
+        if (this.count % (PHRASE * 3) === 0) this.flip = p.d < 0;
         const low = noteAt(p, this.start, (this.count / 3) % PHRASE, tune);
-        const pitch = root + 2400 - tune.period + low.pitch;
+        const pitch = root + 2400 - tune.period + (this.flip ? low.mirrored : low.pitch);
         this.pluck(at, pitch < -300 ? pitch + tune.period : pitch, low, tune, 0.6, 1.5);
         onNote?.({ ...low, at, level: 0.7, voice: 1, life: 1.3 });
       }

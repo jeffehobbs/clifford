@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { step, extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
-import { TUNINGS, PHRASE, tuning, fifth, settle, noteAt, rootFor } from '../music.js';
+import { TUNINGS, PHRASE, tuning, voiced, fifth, settle, noteAt, rootFor } from '../music.js';
 import { SLOTS, survey, findSeed, trace, melody } from '../curve.js';
 import { SCHEMES, gradient, rgb } from '../schemes.js';
 
@@ -37,6 +37,18 @@ for (const id of Object.keys(TUNINGS)) for (let n = 0; n < 200; n++) {
     const k = noteAt(p, start, i, t), within = ((k.pitch % t.period) + t.period) % t.period;
     assert.ok(t.scale.some((s) => Math.abs(s - within) < 1e-6 || Math.abs(t.period - within) < 1e-6), id);
     assert.ok(Math.abs(k.pitch) < 2200 && k.jump >= 0 && k.jump <= 1);
+  }
+}
+// d: bigger is brighter at the same energy, and the mirrored lower voice stays on the scale.
+for (const id of Object.keys(TUNINGS)) {
+  const base = TUNINGS[id](original).partials, energy = (l) => l.reduce((s, [, v]) => s + v * v, 0);
+  const share = [0, 0.5, 1, 2, 2.5].map((d) => { const l = voiced(base, d); assert.ok(Math.abs(energy(l) - energy(base)) < 1e-9); return 1 - l[0][1] ** 2 / energy(l); });
+  assert.ok(share.every((v, i) => !i || v > share[i - 1]), id);
+  assert.deepEqual(voiced(base, -2), voiced(base, 2));
+  const t = tuning(id, original);
+  for (let i = 0; i < PHRASE; i++) {
+    const within = ((noteAt(original, settle(original), i, t).mirrored % t.period) + t.period) % t.period;
+    assert.ok(t.scale.some((s) => Math.abs(s - within) < 1e-6 || Math.abs(t.period - within) < 1e-6), id);
   }
 }
 // Curves: the traced line lies on the picture's creases, and the tune moves mostly by step.

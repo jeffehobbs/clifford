@@ -25,6 +25,7 @@ Keys: `Space` animate or stop, `M` sound, `R` surprise, `H` hide controls, `0` r
 | a | Size of the fifth, from 720 cents at 1, through 703 at 1.5, to 686 at 2 |
 | b | Pace |
 | c | Range of the melody |
+| d | Tone, from pure near 0 to bright at 2.5; when negative, the lower voice plays upside down |
 
 **Curves** (the default) sings the lines you can see. The bright edges are creases, where the map folds the plane over itself. They are the images of the curve where the map's Jacobian determinant is zero, so `curve.js` walks along that curve and pushes each point through the map one to four times.
 

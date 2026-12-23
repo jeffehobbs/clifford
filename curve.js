@@ -102,7 +102,7 @@ export function melody(p, line, land, t) {
     since = strike ? 1 : since + 1;
     held = k;
     notes.push({ x, y, k, strike, held: since, pitch: pitchOf(k), bright: 0.5 + 0.5 * up,
-      chordal: nearestChord(k),
+      chordal: nearestChord(k), mirrored: nearestChord(-k),
       pan: 0.7 * clamp((2 * (x - land.x0)) / land.w - 1, -1, 1) });
   }
   return notes;

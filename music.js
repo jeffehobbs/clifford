@@ -29,7 +29,19 @@ export const TUNINGS = {
 };
 function harmonics(list) { return list.map((n) => [cents(n), 1 / n ** 0.95]); }
 
-export const tuning = (id, p) => (TUNINGS[id] || TUNINGS.a)(p);
+// The size of d sets the tone: near 0 almost a bare sine, brightest from 2.5. Overtones are weighted up or
+// down by rank, then the lot is scaled back to the same energy so the tone changes, not the loudness.
+export const richness = (d) => Math.min(1.6, 0.1 + 0.6 * Math.abs(d));
+export function voiced(partials, d) {
+  const g = richness(d), bent = partials.map(([c, v], k) => [c, v * g ** k]);
+  const energy = (list) => list.reduce((sum, [, v]) => sum + v * v, 0), even = Math.sqrt(energy(partials) / energy(bent));
+  return bent.map(([c, v]) => [c, v * even]);
+}
+
+export const tuning = (id, p) => {
+  const t = (TUNINGS[id] || TUNINGS.a)(p);
+  return { ...t, partials: voiced(t.partials, p.d) };
+};
 
 // b sets the pace.
 export const pace = (p) => clamp(0.5 * (1.8 / Math.max(0.2, Math.abs(p.b))) ** 0.7, 0.32, 0.85);
@@ -51,8 +63,8 @@ export function noteAt(p, start, i, t) {
   // c widens the shape, and with it the melody's range.
   const reach = clamp(500 + 500 * Math.abs(p.c), 700, 1700);
   const index = Math.round(((u * reach) / t.period) * n);
-  const pitch = t.period * Math.floor(index / n) + t.scale[((index % n) + n) % n];
-  return { x, y, px, py, pitch, pan: u * 0.75, bright: 0.5 - 0.5 * v, jump: Math.hypot(x - px, y - py) / (2 * Math.hypot(ex, ey)) };
+  const pitchOf = (k) => t.period * Math.floor(k / n) + t.scale[((k % n) + n) % n];
+  return { x, y, px, py, pitch: pitchOf(index), mirrored: pitchOf(-index), pan: u * 0.75, bright: 0.5 - 0.5 * v, jump: Math.hypot(x - px, y - py) / (2 * Math.hypot(ex, ey)) };
 }
 
 // Which of the tuning's roots is in force while the phrase starting here plays.
