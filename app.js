@@ -286,6 +286,12 @@ async function toggleSound() {
     // Lets an iPhone play with its ring switch off.
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
     audio = new Sound(new AudioContext({ latencyHint: 'playback' }), tuningId(), playId());
+    // Some iPhones only start the audio hardware once something actually plays
+    // inside the tap, so give it a sample of silence to start with.
+    const tap = audio.ctx.createBufferSource();
+    tap.buffer = audio.ctx.createBuffer(1, 1, audio.ctx.sampleRate);
+    tap.connect(audio.ctx.destination);
+    tap.start(0);
   }
   await audio.ctx.resume();
   if (!playing) return;
@@ -294,12 +300,18 @@ async function toggleSound() {
 }
 const playId = () => $('[name=play]:checked').value;
 const tuningId = () => $('[name=tuning]:checked').value;
+// Seconds of notes kept queued, so a stalled page (a slow frame, the search for a new curve) isn't heard.
+const AHEAD = 0.6;
 setInterval(() => {
-  if (!playing || audio?.ctx.state !== 'running') return;
+  if (!playing || !audio) return;
+  // iOS parks the context in "interrupted" or "suspended" when the screen locks,
+  // another app takes audio, or Safari goes to the background, and it stays there
+  // until resume() is asked again. Wake it instead of waiting for a tap.
+  if (audio.ctx.state !== 'running') { audio.ctx.resume().catch(() => {}); return; }
   // Hidden tabs wake about once a second, so look further ahead there.
   const now = audio.ctx.currentTime;
   audio.next = Math.max(audio.next, now);
-  audio.pump(now + (document.hidden ? 2.5 : 0.25), document.body.classList.contains('blank') ? null : { ...state }, (n) => struck.push(n));
+  audio.pump(now + (document.hidden ? 2.5 : AHEAD), document.body.classList.contains('blank') ? null : { ...state }, (n) => struck.push(n));
 }, 60);
 
 // Each note lights the spot it came from. In curves a pen draws the line being sung; in jumps a
@@ -475,8 +487,9 @@ function frame(ms) {
   dirty = moved = false;
 
   if (!hold && !renderer.done) {
-    // Spend whatever the display's frame rate leaves us.
-    passes = clamp(passes * (slow < 17.5 ? 1.04 : slow > 19 ? 0.85 : 1), 1, 48);
+    // Spend whatever the display's frame rate leaves us. With sound on, stop well short of that:
+    // zoomed in, most points miss the screen, so the count would climb until the GPU is saturated.
+    passes = clamp(passes * (slow < 17.5 ? 1.04 : slow > 19 ? 0.85 : 1), 1, playing ? 6 : 48);
     renderer.accumulate(state, view, Math.round(passes), changed ? 0.6 : 1);
     repaint = true;
   }
