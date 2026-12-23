@@ -1,5 +1,6 @@
 // Web Audio side: a drone and two plucked voices, everything built from sine partials so each
 // one can sit exactly where the tuning puts it.
+import { SLOTS, FINE, survey, findSeed, trace, melody } from './curve.js';
 import { PHRASE, REPEATS, tuning, pace, settle, noteAt, rootFor } from './music.js';
 
 const ROOT = 98; // G2
@@ -8,9 +9,11 @@ const hz = (c) => ROOT * 2 ** (c / 1200);
 const BREATHS = [11, 13, 17, 19];
 
 export class Sound {
-  constructor(ctx, id = 'a') {
+  constructor(ctx, id = 'a', mode = 'curves') {
     this.ctx = ctx;
     this.id = id;
+    this.mode = mode;
+    this.heard = [];
     this.count = 0;
     this.start = null;
     this.next = ctx.currentTime + 0.15;
@@ -36,6 +39,7 @@ export class Sound {
     this.plucks = gain(0.36, soften, room, this.echo);
     this.pad = gain(0.075, soften, room);
     this.buildPad();
+    this.buildVoice(gain(0.2, soften, room, this.echo));
   }
 
   impulse(seconds) {
@@ -106,11 +110,109 @@ export class Sound {
     });
   }
 
+  // One sustained voice. It slides between notes instead of striking each one, so the melody
+  // keeps the shape of the line it follows.
+  buildVoice(out) {
+    const { ctx } = this, pan = ctx.createStereoPanner(), env = ctx.createGain(), wobble = ctx.createOscillator(), depth = ctx.createGain();
+    env.gain.value = 0;
+    env.connect(pan).connect(out);
+    wobble.frequency.value = 4.7;
+    depth.gain.value = 0;
+    wobble.connect(depth);
+    wobble.start();
+    const parts = Array.from({ length: 6 }, () => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      g.gain.value = 0;
+      depth.connect(o.detune);
+      o.connect(g).connect(env);
+      o.start();
+      return { o, g };
+    });
+    this.voice = { pan, env, depth, parts, open: false };
+  }
+
+  sing(at, cents, note, tune) {
+    const { pan, env, depth, parts, open } = this.voice;
+    parts.forEach(({ o, g }, k) => {
+      const [c, amp] = tune.partials[k] || [0, 0], f = hz(cents + c);
+      // After a breath, start on the note; within a phrase, slide to it.
+      if (open) o.frequency.setTargetAtTime(f, at, 0.028); else o.frequency.setValueAtTime(f, at);
+      g.gain.setTargetAtTime(f > 6000 ? 0 : amp * (0.2 + 0.45 * note.bright) ** k, at, 0.05);
+    });
+    depth.gain.setTargetAtTime(0, at, 0.03);
+    env.gain.setTargetAtTime(1, at, 0.035);
+    env.gain.setTargetAtTime(0.62, at + 0.12, 0.35);
+    pan.pan.setTargetAtTime(note.pan, at, 0.1);
+    this.voice.open = true;
+  }
+  hush(at) {
+    this.voice.env.gain.setTargetAtTime(0, at, 0.12);
+    this.voice.open = false;
+  }
+
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.hush(Math.max(this.next, this.ctx.currentTime + 0.05));
+    this.mode = mode;
+    this.start = this.seed = null;
+    this.count = 0;
+  }
+
+  setRoot(tune, root, at) {
+    const key = root + ' ' + tune.chord;
+    if (this.key !== key) { this.key = key; this.tunePad(tune, root, at); }
+  }
+
+  // One slot of melody along a crease. A section is A A B A: B carries on along the same crease
+  // from where A stopped, over a new root, and the next section finds another crease. The line is
+  // traced afresh for every slot, so a sweep bends the melody as it bends the picture.
+  curveSlot(at, p, onNote) {
+    const tune = tuning(this.id, p), land = survey(p), beat = pace(p) * 0.5;
+    const i = this.count % SLOTS, part = Math.floor(this.count / SLOTS) % 4;
+    if (!this.seed || (i === 0 && part === 0)) {
+      this.seed = findSeed(p, land, tune, this.heard);
+      this.count = 0;
+      if (!this.seed) return beat;
+      this.heard = [...this.heard, this.seed].slice(-4);
+      this.home = rootFor(p, [this.seed.u], tune);
+    }
+    const first = trace(p, this.seed, land);
+    const line = part === 2 ? trace(p, first.end, land) : first;
+    const root = tune.roots[(this.home + (part === 2 ? 1 : 0)) % tune.roots.length];
+    this.setRoot(tune, root, at);
+    this.echo.delayTime.setTargetAtTime(Math.min(1.9, beat * 3), at, 0.2);
+    const notes = melody(p, line, land, tune), note = notes[i];
+    if (note.strike || !this.voice.open) {
+      this.sing(at, root + 2400 + note.pitch, note, tune);
+      this.pluck(at, root + 2400 + note.pitch, note, tune, 0.3, 0.5);
+      onNote?.({ ...note, at, level: 0.6, voice: 0, life: 1.3 });
+    } else if (note.held === 3) this.voice.depth.gain.setTargetAtTime(9, at, 0.25);
+    // Start where the last stretch ended, so the drawn line stays whole while a sweep moves it.
+    const trail = line.points.slice(i * FINE, (i + 1) * FINE + 1);
+    if (i && this.tail) trail[0] = this.tail;
+    this.tail = trail.at(-1);
+    onNote?.({ at, trail, span: beat, life: 3.2 });
+    // The same line at half speed, an octave down, keeping to roots and fifths.
+    if (i % 4 === 0) {
+      const low = notes[(i / 2 + (part % 2) * SLOTS / 2) % SLOTS], pitch = root + 2400 - tune.period + low.chordal;
+      this.pluck(at, pitch < -300 ? pitch + tune.period : pitch, low, tune, i % 8 ? 0.45 : 0.65, 1.3);
+      onNote?.({ ...low, at, level: 0.7, voice: 1, life: 1.3 });
+    }
+    if (i === SLOTS - 1) this.hush(at + beat * 0.6);
+    this.count++;
+    return beat;
+  }
+
   // Schedule every note due before `until`. p is null when there is no shape to walk: only the drone sounds.
   pump(until, p, onNote) {
     while (this.next < until) {
       const at = this.next;
-      if (!p) { this.next += 0.25; this.start = null; continue; }
+      if (!p) {
+        if (this.voice.open) this.hush(at);
+        this.next += 0.25; this.start = this.seed = null; this.count = 0;
+        continue;
+      }
+      if (this.mode === 'curves') { this.next += this.curveSlot(at, p, onNote); continue; }
       const i = this.count % PHRASE;
       if (!this.start) { this.start = settle(p); this.count = 0; this.slot = null; }
       else if (this.count && this.count % (PHRASE * REPEATS) === 0) {
@@ -121,8 +223,7 @@ export class Sound {
       const tune = tuning(this.id, p), beat = pace(p);
       this.slot ??= rootFor(p, this.start, tune);
       const root = tune.roots[this.slot];
-      const key = root + ' ' + tune.chord;
-      if (this.key !== key) { this.key = key; this.tunePad(tune, root, at); }
+      this.setRoot(tune, root, at);
       this.echo.delayTime.setTargetAtTime(Math.min(1.9, beat * 1.5), at, 0.2);
 
       const lead = noteAt(p, this.start, i, tune);
@@ -130,14 +231,14 @@ export class Sound {
       if (lead.jump > 0.07) {
         const level = 0.3 + 0.7 * Math.min(1, lead.jump * 1.7);
         this.pluck(at, root + 2400 + lead.pitch, lead, tune, level * (i ? 0.85 : 1), 0.75);
-        onNote?.({ ...lead, at, level, voice: 0 });
+        onNote?.({ ...lead, at, level, voice: 0, life: 1.3, jumped: true });
       }
       // The same phrase at a third of the speed, an octave down.
       if (this.count % 3 === 0) {
         const low = noteAt(p, this.start, (this.count / 3) % PHRASE, tune);
         const pitch = root + 2400 - tune.period + low.pitch;
         this.pluck(at, pitch < -300 ? pitch + tune.period : pitch, low, tune, 0.6, 1.5);
-        onNote?.({ ...low, at, level: 0.7, voice: 1 });
+        onNote?.({ ...low, at, level: 0.7, voice: 1, life: 1.3 });
       }
       this.count++;
       this.next += beat;

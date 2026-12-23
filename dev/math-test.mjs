@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { step, extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
 import { TUNINGS, PHRASE, tuning, fifth, settle, noteAt, rootFor } from '../music.js';
+import { SLOTS, survey, findSeed, trace, melody } from '../curve.js';
 import { SCHEMES, gradient, rgb } from '../schemes.js';
 
 const original = { a: 1.5, b: -1.8, c: 1.6, d: 2 };
@@ -38,4 +39,22 @@ for (const id of Object.keys(TUNINGS)) for (let n = 0; n < 200; n++) {
     assert.ok(Math.abs(k.pitch) < 2200 && k.jump >= 0 && k.jump <= 1);
   }
 }
+// Curves: the traced line lies on the picture's creases, and the tune moves mostly by step.
+let steps = [], keeps = 0, pairs = 0;
+for (let n = 0; n < 40; n++) {
+  const p = n ? randomShape() : original, land = survey(p), t = tuning(Object.keys(TUNINGS)[n % 4], p);
+  const seed = findSeed(p, land, t);
+  assert.ok(seed, JSON.stringify(p));
+  const line = trace(p, seed, land), notes = melody(p, line, land, t);
+  assert.equal(notes.length, SLOTS);
+  assert.ok(line.points.flat().every(Number.isFinite));
+  const off = line.points.filter(([x, y]) => !land.on(x, y)).length / line.points.length;
+  assert.ok(off < 0.35, `line leaves the shape: ${off} ${JSON.stringify(p)}`);
+  assert.ok(notes.every((k) => Math.abs(k.pitch) < 2200));
+  const moves = notes.slice(1).map((k, i) => k.k - notes[i].k).filter(Boolean);
+  steps.push(...moves.map(Math.abs));
+  for (let i = 1; i < moves.length; i++) { pairs++; keeps += moves[i] * moves[i - 1] > 0; }
+}
+assert.ok(steps.reduce((s, v) => s + v) / steps.length < 1.6);
+assert.ok(keeps / pairs > 0.55);
 console.log('ok');

@@ -51,11 +51,21 @@
       <button id="sound" aria-pressed="false">Play sound</button>
       <input type="range" id="volume" min="0" max="1" step="0.01" value="0.7" aria-label="Volume" data-tip="Volume">
     </div>
-    <div class="segmented tunings" role="radiogroup" aria-label="Tuning">
+    <div class="line">
+      <span id="playLabel">Melody</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="playLabel">
+        <label data-tip="A pen follows the bright edges, and the melody rises and falls with them"><input type="radio" name="play" value="curves" checked><span>Curves</span></label>
+        <label data-tip="One note for each step of the equations, leaping around the picture"><input type="radio" name="play" value="jumps"><span>Jumps</span></label>
+      </div>
+    </div>
+    <div class="line">
+    <span id="tuningLabel">Tuning</span>
+    <div class="segmented tunings" role="radiogroup" aria-labelledby="tuningLabel">
       <label data-tip="The value of a sets the size of the fifth, so sweeping a bends the whole scale"><input type="radio" name="tuning" value="a" checked><span>Follows <i>a</i></span></label>
       <label data-tip="Notes 8 to 14 of the overtone series"><input type="radio" name="tuning" value="overtones"><span>Overtones</span></label>
       <label data-tip="Five notes built on sevenths: 7:6, 4:3, 3:2, 7:4"><input type="radio" name="tuning" value="septimal"><span>Septimal</span></label>
       <label data-tip="No octaves: the scale repeats at 3:1"><input type="radio" name="tuning" value="bohlen"><span>Bohlen–Pierce</span></label>
+    </div>
     </div>
   </section>
 
@@ -92,7 +102,9 @@
     <p><i>y</i><sub>n+1</sub> = sin(<i>b x</i><sub>n</sub>) + <i>d</i> cos(<i>b y</i><sub>n</sub>)</p>
   </div>
   <p>The equations are attributed to Clifford Pickover. The opening view recreates <a href="https://commons.wikimedia.org/wiki/File:Clifford_att1.png">an image by Yami89</a>, shown in Denise Gaskins’ story <a href="https://denisegaskins.com/alexandria-jones-and-the-strange-attractor/">Alexandria Jones and the Strange Attractor</a>. Several of the shapes use values published by <a href="https://paulbourke.net/fractals/clifford/">Paul Bourke</a>. The prismatic coloring follows <a href="https://observablehq.com/@rreusser/clifford-and-de-jong-attractors-revised-coloring">a notebook by Ricky Reusser</a>.</p>
-  <p>Sound plays the same equations slowly. Each step lands on the picture and sounds a note: left is low, right is high, and longer jumps are louder. <i>a</i> tunes the scale, <i>b</i> sets the pace and <i>c</i> widens the melody. Every eight notes the walk goes back to where it began, so while a value sweeps you hear the same phrase drift into a new one. A second voice plays it at a third of the speed.</p>
+  <p>The bright edges are creases, where the equations fold the plane over itself. Sound follows one crease at a time with a pen: the melody climbs when the line climbs, runs where it is steep and lingers where it levels off. A lower voice follows the same line at half speed. Each crease is sung as a verse, the verse again, the next stretch of the line, then the verse once more. While a value sweeps, the tune bends with the picture.</p>
+  <p>Choose Jumps to hear the equations themselves. Each step lands on the picture and sounds a note: left is low, right is high, and longer jumps are louder. Every eight notes the walk goes back to where it began, so while a value sweeps you hear the same phrase drift into a new one. A second voice plays it at a third of the speed.</p>
+  <p>Either way, <i>a</i> tunes the scale, <i>b</i> sets the pace and <i>c</i> widens the melody.</p>
   <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>M</kbd> plays or stops the sound, <kbd>R</kbd> surprises, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
   <form method="dialog"><button class="primary">Close</button></form>
 </dialog>

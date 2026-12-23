@@ -285,13 +285,14 @@ async function toggleSound() {
   if (!audio) {
     // Lets an iPhone play with its ring switch off.
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
-    audio = new Sound(new AudioContext({ latencyHint: 'playback' }), tuningId());
+    audio = new Sound(new AudioContext({ latencyHint: 'playback' }), tuningId(), playId());
   }
   await audio.ctx.resume();
   if (!playing) return;
   audio.next = Math.max(audio.next, audio.ctx.currentTime + 0.1);
   audio.fade(volume(), 0.8);
 }
+const playId = () => $('[name=play]:checked').value;
 const tuningId = () => $('[name=tuning]:checked').value;
 setInterval(() => {
   if (!playing || audio?.ctx.state !== 'running') return;
@@ -301,19 +302,23 @@ setInterval(() => {
   audio.pump(now + (document.hidden ? 2.5 : 0.25), document.body.classList.contains('blank') ? null : { ...state }, (n) => struck.push(n));
 }, 60);
 
-// Each note lights the spot it came from, with a line along the jump that made it.
-const GLOW = 1.3;
+// Each note lights the spot it came from. In curves a pen draws the line being sung; in jumps a
+// straight line shows the jump that made the note.
 function drawNotes() {
   const w = canvas.width, h = canvas.height;
   if (notesCanvas.width !== w || notesCanvas.height !== h) { notesCanvas.width = w; notesCanvas.height = h; }
   else pen.clearRect(0, 0, w, h);
   if (!struck.length) return;
   const heard = audio.ctx.currentTime - (audio.ctx.outputLatency || 0);
-  struck = struck.filter((n) => heard - n.at < GLOW);
+  struck = struck.filter((n) => heard - n.at < n.life);
   const at = (x, y) => [w / 2 + (x - view.x) * view.scale, h / 2 + (y - view.y) * view.scale];
+  // All of the paper edge first, then the ink, so stretches join up.
+  const trails = struck.filter((n) => n.trail && heard >= n.at);
+  for (const edge of [true, false]) for (const n of trails) drawTrail(n, heard - n.at, at, edge);
   for (const n of struck) {
-    const age = (heard - n.at) / GLOW;
+    const age = (heard - n.at) / n.life;
     if (age < 0) continue;
+    if (n.trail) continue;
     const [x, y] = at(n.x, n.y), left = (1 - age) ** 2, size = (n.voice ? 11 : 6.5) * dpr * (0.6 + 0.6 * n.level);
     pen.strokeStyle = pen.fillStyle = state.scheme.ink;
     // A paper-colored edge keeps the mark readable where the picture is dense.
@@ -323,9 +328,11 @@ function drawNotes() {
     pen.beginPath(); pen.arc(x, y, size, 0, 7); pen.stroke();
     pen.strokeStyle = state.scheme.ink;
     if (!n.voice) {
-      pen.globalAlpha = left * 0.45;
-      pen.lineWidth = 1.25 * dpr;
-      pen.beginPath(); pen.moveTo(...at(n.px, n.py)); pen.lineTo(x, y); pen.stroke();
+      if (n.jumped) {
+        pen.globalAlpha = left * 0.45;
+        pen.lineWidth = 1.25 * dpr;
+        pen.beginPath(); pen.moveTo(...at(n.px, n.py)); pen.lineTo(x, y); pen.stroke();
+      }
       pen.globalAlpha = left;
       pen.beginPath(); pen.arc(x, y, size, 0, 7); pen.fill();
     }
@@ -335,7 +342,24 @@ function drawNotes() {
   }
   pen.globalAlpha = 1;
 }
+function drawTrail(n, since, at, edge) {
+  // Reveal the stretch as the pen moves over it, then let it fade.
+  const done = Math.min(1, since / n.span) * (n.trail.length - 1), whole = Math.floor(done), points = n.trail.slice(0, whole + 1).map((q) => at(...q));
+  if (whole < n.trail.length - 1) {
+    const [[x0, y0], [x1, y1]] = [n.trail[whole], n.trail[whole + 1]], f = done - whole;
+    points.push(at(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f));
+  }
+  const left = 1 - Math.max(0, since - n.span) / (n.life - n.span);
+  pen.lineCap = 'butt';
+  pen.lineJoin = 'round';
+  pen.strokeStyle = pen.fillStyle = edge ? state.scheme.ramp[0] : state.scheme.ink;
+  pen.lineWidth = (edge ? 10 : 4) * dpr;
+  pen.globalAlpha = left;
+  pen.beginPath(); points.forEach((q, i) => (i ? pen.lineTo(...q) : pen.moveTo(...q))); pen.stroke();
+  if (since < n.span) { pen.beginPath(); pen.arc(...points.at(-1), (edge ? 10 : 7) * dpr, 0, 7); pen.fill(); }
+}
 $('#sound').onclick = toggleSound;
+document.querySelectorAll('[name=play]').forEach((r) => { r.onchange = () => { audio?.setMode(r.value); saveSoon(); }; });
 $('#volume').oninput = () => { if (playing) audio?.fade(volume(), 0.1); };
 document.querySelectorAll('[name=tuning]').forEach((r) => { r.onchange = () => { if (audio) audio.id = r.value; saveSoon(); }; });
 
@@ -349,6 +373,7 @@ function link(p = state) {
   }
   q.set('color', state.scheme.id);
   q.set('by', state.byJump ? 'jump' : 'density');
+  if (playId() !== 'curves') q.set('play', playId());
   if (tuningId() !== 'a') q.set('tuning', tuningId());
   if (state.exposure) q.set('exposure', state.exposure);
   return '#' + q;
@@ -373,7 +398,8 @@ function load() {
   state.exposure = clamp(+q.get('exposure') || 0, -2.5, 2.5);
   $('#exposure').value = state.exposure;
   $(`[name=tuning][value=${Object.hasOwn(TUNINGS, q.get('tuning')) ? q.get('tuning') : 'a'}]`).checked = true;
-  if (audio) audio.id = tuningId();
+  $(`[name=play][value=${q.get('play') === 'jumps' ? 'jumps' : 'curves'}]`).checked = true;
+  if (audio) { audio.id = tuningId(); audio.setMode(playId()); }
   setScheme(SCHEMES.find((s) => s.id === q.get('color')) || SCHEMES[0]);
   setBy(['jump', 'density'].includes(q.get('by')) ? q.get('by') : state.scheme.by || 'density');
   KEYS.forEach(stopSweep);

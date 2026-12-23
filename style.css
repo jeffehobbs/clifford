@@ -81,6 +81,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .soundbar { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: center; margin-bottom: 10px; }
 #sound[aria-pressed=true] { background: var(--accent); color: var(--paper); }
 .segmented.tunings { display: grid; grid-template-columns: 1fr 1fr; }
+.line + .line:has(.tunings) { margin-top: 8px; }
 .tunings i { font-family: var(--math); }
 
 .shapes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }

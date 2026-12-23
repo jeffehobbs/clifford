@@ -14,27 +14,30 @@ y ← sin(b x) + d cos(b y)
 - Pick from 12 color schemes, which recolor the whole page. Color by density, or by how far each point jumped.
 - Drag to pan, scroll or pinch to zoom, double-click to zoom in.
 - Press **Play sound** to hear the shape. See below.
-- The address bar holds the values, ranges, colors and tuning, so any view can be linked. Images save as PNG.
+- The address bar holds the values, ranges, colors and sound settings, so any view can be linked. Images save as PNG.
 
 Keys: `Space` animate or stop, `M` sound, `R` surprise, `H` hide controls, `0` reset view.
 
 ## Sound
 
-One slow walker plays the same equations the picture is made from.
-
 | Value | What it does to the music |
 | --- | --- |
-| x | Pitch and stereo position: left is low |
-| y | Brightness: higher on the picture is brighter |
-| jump length | Loudness; a very short hop holds the last note |
 | a | Size of the fifth, from 720 cents at 1, through 703 at 1.5, to 686 at 2 |
 | b | Pace |
 | c | Range of the melody |
 
-- **Tuning.** With "Follows a", the scale is a chain of five of those fifths, so sweeping a slides it from five equal steps per octave to nearly seven. The overtones of every tone are bent by the same amount, which keeps chords smooth in tunings that would otherwise sound sour. The other tunings are fixed: overtones 8 to 14, a septimal five-note scale, and a Bohlen–Pierce scale that repeats at 3:1 with odd overtones only.
-- **Form.** Every eight notes the walk restarts from the same point, and after four rounds it moves on and the root may change. While a value sweeps, the phrase mutates, last notes first, because small changes grow with each step. A second voice plays the same phrase at a third of the speed.
+**Curves** (the default) sings the lines you can see. The bright edges are creases, where the map folds the plane over itself. They are the images of the curve where the map's Jacobian determinant is zero, so `curve.js` walks along that curve and pushes each point through the map one to four times.
 
-`music.js` picks the notes and `sound.js` plays them with Web Audio.
+- Height is pitch, quantized to the scale. A note lasts until the line reaches the next step, so steep stretches run and crests linger. Left and right set the stereo position.
+- Each crease is a section of four phrases, A A B A. B continues along the crease from where A stopped, over a new root. Every phrase closes on a root or fifth.
+- A plucked lower voice follows the same line at half speed, keeping to roots and fifths.
+- The line is traced again for every note, so a sweep bends the melody as it bends the picture.
+
+**Jumps** plays one note per step of the equations, which sounds close to a random walk. x is pitch and stereo position, y is brightness, and jump length is loudness. Every eight notes the walk restarts from the same point, and after four rounds it moves on. A second voice plays the same phrase at a third of the speed.
+
+**Tuning.** With "Follows a", the scale is a chain of five of those fifths, so sweeping a slides it from five equal steps per octave to nearly seven. The overtones of every tone are bent by the same amount, which keeps chords smooth in tunings that would otherwise sound sour. The other tunings are fixed: overtones 8 to 14, a septimal five-note scale, and a Bohlen–Pierce scale that repeats at 3:1 with odd overtones only.
+
+`curve.js` and `music.js` pick the notes and `sound.js` plays them with Web Audio.
 
 ## How it works
 
