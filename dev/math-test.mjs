@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { step, extent, settlesInto, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
+import { SCHEMES, gradient, rgb } from '../schemes.js';
+
+const original = { a: 1.5, b: -1.8, c: 1.6, d: 2 };
+assert.deepEqual(step(0, 0, original), [1.6, 2]);
+assert.equal(settlesInto(original), 0);
+assert.ok(settlesInto({ a: 0, b: 0, c: 1, d: 1 }) === 1);
+let [x, y] = [0.1, 0.1];
+const [ex, ey] = extent(original);
+for (let i = 0; i < 1e5; i++) { [x, y] = step(x, y, original); assert.ok(Math.abs(x) <= ex && Math.abs(y) <= ey); }
+assert.equal(histogram(original, 64, 10050).reduce((s, v) => s + v), 9999);
+for (let i = 0; i < 20; i++) assert.equal(settlesInto(randomShape()), 0);
+const s = { from: 1, to: 2, seconds: 20, phase: 0 };
+s.phase = sweepPhase(s, 1.3, 77);
+assert.ok(Math.abs(sweepValue(s, 77) - 1.3) < 1e-9);
+for (let t = 0; t < 40; t++) assert.ok(sweepValue(s, t) >= 1 && sweepValue(s, t) <= 2);
+const lum = (h) => rgb(h).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (p, q) => { const [m, n] = [lum(p), lum(q)].sort((i, j) => j - i); return (m + 0.05) / (n + 0.05); };
+for (const c of SCHEMES) {
+  assert.deepEqual([...gradient(c.ramp).slice(0, 3)], rgb(c.ramp[0]), c.id);
+  assert.ok(contrast(c.ramp[0], c.ink) >= 7, `${c.id} ink`);
+  assert.ok(contrast(c.ramp[0], c.accent) >= 4.5, `${c.id} accent ${contrast(c.ramp[0], c.accent)}`);
+}
+console.log('ok');

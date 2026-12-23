@@ -1,0 +1,436 @@
+import { extent, settlesInto, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
+import { SCHEMES, gradient, labGradient } from './schemes.js';
+import { Renderer } from './renderer.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const KEYS = ['a', 'b', 'c', 'd'];
+const LIMIT = 10;
+const SHAPES = [
+  [1.5, -1.8, 1.6, 2], [-1.4, 1.6, 1, 0.7], [-1.85, -2.5, -1.05, 0.585], [1.7, 1.7, 0.6, 1.2],
+  [1.5, -1.8, 1.6, 0.9], [-1.7, 1.3, -0.1, -1.2], [-1.7, 1.8, -1.9, -0.4], [-1.8, -2, -0.5, -0.9],
+  [-1.3, -1.3, -1.8, -1.9], [2, 1.9, -0.9, 1.7],
+].map(([a, b, c, d]) => ({ a, b, c, d }));
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const round = (v) => Math.round(v * 1000) / 1000;
+const fmt = (v) => { const s = v.toFixed(3); return (s.endsWith('0') ? s.slice(0, -1) : s).replace(/^-(0\.0+)$/, '$1'); };
+
+const state = { ...SHAPES[0], scheme: SCHEMES[0], byJump: false, exposure: 0 };
+const sweeps = Object.fromEntries(KEYS.map((k, i) => [k, { on: false, from: null, to: null, seconds: [24, 31, 19, 27][i], phase: 0 }]));
+const view = { x: 0, y: 0, zoom: 1, scale: 1 };
+let morph = null;     // { from, to, start }
+let lastSwept = [];   // what "Animate" resumes
+let dirty = true;     // values changed since last frame
+let repaint = true;   // only colors changed
+let moved = true;     // view changed
+let dot = 1;          // point size, bigger when the orbit is only a few points
+const now = () => performance.now() / 1000;
+
+/* ---------- values and sweeps ---------- */
+const rows = {};
+function buildRows() {
+  for (const k of KEYS) {
+    const el = document.createElement('div');
+    el.className = 'param';
+    el.innerHTML = `
+      <label class="letter" for="n-${k}">${k}</label>
+      <input class="num" id="n-${k}" type="number" step="0.01" min="-${LIMIT}" max="${LIMIT}">
+      <input class="value" type="range" step="0.001" aria-label="${k} slider">
+      <button class="play" aria-pressed="false" aria-label="Animate ${k}" data-tip="Animate ${k}">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9.5-5.5z"/><path class="i-stop" d="M3.5 3.5h9v9h-9z"/></svg>
+      </button>
+      <div class="sweep" hidden>
+        <div class="dual">
+          <input class="lo" type="range" step="0.01" aria-label="${k} range start">
+          <input class="hi" type="range" step="0.01" aria-label="${k} range end">
+        </div>
+        <label>from <input class="from" type="number" step="0.05" min="-${LIMIT}" max="${LIMIT}"></label>
+        <label>to <input class="to" type="number" step="0.05" min="-${LIMIT}" max="${LIMIT}"></label>
+        <label>every <input class="secs" type="number" step="1" min="2" max="600"> s</label>
+      </div>`;
+    const q = (s) => $(s, el);
+    const r = (rows[k] = { el, num: q('.num'), value: q('.value'), play: q('.play'), sweep: q('.sweep'),
+      lo: q('.lo'), hi: q('.hi'), from: q('.from'), to: q('.to'), secs: q('.secs'), dual: q('.dual') });
+    const manual = (v) => { stopSweep(k); morph = null; state[k] = round(clamp(v, -LIMIT, LIMIT)); dirty = true; };
+    r.value.oninput = () => { manual(+r.value.value); saveSoon(); };
+    r.num.oninput = () => { if (Number.isFinite(r.num.valueAsNumber)) { manual(r.num.valueAsNumber); saveSoon(); } };
+    r.num.onblur = () => showRow(k);
+    r.play.onclick = () => { sweeps[k].on ? stopSweep(k) : startSweep(k); lastSwept = active(); saveSoon(); };
+    const range = (from, to) => {
+      const s = sweeps[k];
+      [s.from, s.to] = [clamp(from, -LIMIT, LIMIT), clamp(to, -LIMIT, LIMIT)].sort((m, n) => m - n).map(round);
+      s.phase = sweepPhase(s, state[k], now());
+      showRow(k); saveSoon();
+    };
+    r.lo.oninput = () => range(Math.min(+r.lo.value, sweeps[k].to), sweeps[k].to);
+    r.hi.oninput = () => range(sweeps[k].from, Math.max(+r.hi.value, sweeps[k].from));
+    // On change, not input, so half-typed numbers don't reorder the range.
+    r.from.onchange = () => (Number.isFinite(r.from.valueAsNumber) ? range(r.from.valueAsNumber, sweeps[k].to) : showRow(k));
+    r.to.onchange = () => (Number.isFinite(r.to.valueAsNumber) ? range(sweeps[k].from, r.to.valueAsNumber) : showRow(k));
+    r.secs.onchange = () => {
+      const s = sweeps[k];
+      if (Number.isFinite(r.secs.valueAsNumber)) s.seconds = clamp(r.secs.valueAsNumber, 2, 600);
+      s.phase = sweepPhase(s, state[k], now());
+      showRow(k); saveSoon();
+    };
+    $('#params').append(el);
+  }
+}
+const active = () => KEYS.filter((k) => sweeps[k].on);
+
+function startSweep(k) {
+  const s = sweeps[k];
+  morph = null;
+  if (s.from === null || state[k] < s.from || state[k] > s.to) {
+    const half = s.from === null ? (k < 'c' ? 0.25 : 0.5) : (s.to - s.from) / 2;
+    s.from = round(Math.max(-LIMIT, state[k] - half));
+    s.to = round(Math.min(LIMIT, state[k] + half));
+  }
+  s.phase = sweepPhase(s, state[k], now());
+  s.on = true;
+  showRow(k);
+  showAnimate();
+}
+function stopSweep(k) {
+  if (!sweeps[k].on) return;
+  sweeps[k].on = false;
+  state[k] = round(state[k]);
+  dirty = true;
+  showRow(k);
+  showAnimate();
+}
+function toggleAnimate() {
+  const on = active();
+  if (on.length) { lastSwept = on; on.forEach(stopSweep); }
+  else (lastSwept.length ? lastSwept : KEYS).forEach(startSweep);
+  saveSoon();
+}
+function showAnimate() {
+  $('#animate').textContent = active().length ? 'Stop' : lastSwept.length && lastSwept.length < 4 ? `Animate ${lastSwept.join(', ')}` : 'Animate all';
+}
+
+function setText(input, v) { if (document.activeElement !== input && input.value !== v) input.value = v; }
+function showRow(k) {
+  const r = rows[k], s = sweeps[k], v = state[k];
+  const reach = Math.max(3, Math.ceil(Math.max(Math.abs(v), Math.abs(s.from ?? 0), Math.abs(s.to ?? 0))));
+  if (r.reach !== reach) {
+    r.reach = reach;
+    for (const i of [r.value, r.lo, r.hi]) { i.min = -reach; i.max = reach; }
+  }
+  setText(r.num, fmt(v));
+  r.value.value = v;
+  r.play.setAttribute('aria-pressed', s.on);
+  r.play.setAttribute('aria-label', `${s.on ? 'Stop' : 'Animate'} ${k}`);
+  r.play.dataset.tip = `${s.on ? 'Stop' : 'Animate'} ${k}`;
+  r.sweep.hidden = !s.on;
+  if (s.on) {
+    r.lo.value = s.from; r.hi.value = s.to;
+    setText(r.from, fmt(s.from)); setText(r.to, fmt(s.to)); setText(r.secs, String(s.seconds));
+    r.dual.style.setProperty('--lo', (s.from + reach) / (2 * reach));
+    r.dual.style.setProperty('--hi', (s.to + reach) / (2 * reach));
+  }
+}
+function showValues() {
+  KEYS.forEach(showRow);
+  document.querySelectorAll('[data-v]').forEach((e) => {
+    const k = e.dataset.v;
+    e.textContent = fmt(k > 'b' ? Math.abs(state[k]) : state[k]).replace('-', '−');
+  });
+  document.querySelectorAll('[data-s]').forEach((e) => { e.textContent = state[e.dataset.s] < 0 ? '−' : '+'; });
+  document.querySelectorAll('.shape').forEach((b, i) =>
+    b.setAttribute('aria-pressed', KEYS.every((k) => SHAPES[i][k] === state[k])));
+}
+
+function goTo(p) {
+  KEYS.forEach(stopSweep);
+  lastSwept = [];
+  // Old ranges belong to the old shape.
+  KEYS.forEach((k) => { sweeps[k].from = sweeps[k].to = null; });
+  showAnimate();
+  resetView();
+  if (calm.matches) { Object.assign(state, p); dirty = true; }
+  else morph = { from: { ...state }, to: p, start: now() };
+  saveSoon(p);
+}
+
+/* ---------- color ---------- */
+let chosenBy = 'density'; // the visitor's own choice, kept while a prismatic scheme overrides it
+function setBy(by) {
+  state.byJump = by === 'jump';
+  $(`[name=by][value=${by}]`).checked = true;
+  repaint = true;
+}
+function setScheme(s) {
+  state.scheme = s;
+  const root = document.documentElement.style;
+  root.setProperty('--paper', s.ramp[0]);
+  root.setProperty('--ink', s.ink);
+  root.setProperty('--accent', s.accent);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(s.ramp[0].slice(i, i + 2), 16));
+  root.setProperty('color-scheme', r * 0.3 + g * 0.6 + b * 0.1 < 128 ? 'dark' : 'light');
+  $('meta[name=theme-color]').content = s.ramp[0];
+  const ramp = gradient(s.ramp);
+  renderer?.setColors(ramp, labGradient(s.hues), s.wheel);
+  document.querySelectorAll('.shape canvas').forEach((c, i) => paintThumb(c, thumbs[i], ramp));
+  const radio = $(`[name=scheme][value=${s.id}]`);
+  if (radio) radio.checked = true;
+  repaint = true;
+}
+const THUMB = 112;
+const thumbs = [];
+function paintThumb(canvas, grid, ramp) {
+  if (!grid) return;
+  const ctx = canvas.getContext('2d'), img = ctx.createImageData(THUMB, THUMB);
+  for (let i = 0; i < grid.length; i++) {
+    const t = Math.round(255 * (1 - Math.exp(-((grid[i] * 0.045) ** 0.8))));
+    img.data.set(ramp.subarray(t * 4, t * 4 + 4), i * 4);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function buildChoices() {
+  SHAPES.forEach((p, i) => {
+    thumbs.push(histogram(p, THUMB, 160000));
+    const b = document.createElement('button');
+    const text = KEYS.map((k) => `${k} ${p[k]}`).join(', ');
+    b.className = 'shape';
+    b.setAttribute('aria-label', (i ? '' : 'Original picture, ') + text);
+    b.dataset.tip = (i ? '' : 'Original picture: ') + text;
+    b.innerHTML = `<canvas width="${THUMB}" height="${THUMB}"></canvas>`;
+    b.onclick = () => goTo(p);
+    $('#shapes').append(b);
+  });
+  for (const s of SCHEMES) {
+    const l = document.createElement('label');
+    l.innerHTML = `<input type="radio" name="scheme" value="${s.id}"><span class="chip" style="background:linear-gradient(90deg in oklab, ${(s.wheel ? s.hues : s.ramp).join(',')})${s.wheel ? ` content-box, ${s.ramp[0]};padding:6px` : ''}"></span><span class="name">${s.name}</span>`;
+    l.firstChild.onchange = () => { setScheme(s); setBy(s.by || chosenBy); saveSoon(); };
+    $('#schemes').append(l);
+  }
+}
+
+/* ---------- view: pan and zoom ---------- */
+const stage = $('#stage'), canvas = $('#view');
+let dpr = 1;
+function fit() {
+  const [ex, ey] = extent(state);
+  const w = canvas.width, h = canvas.height;
+  // Leave room at the bottom for the formula.
+  view.scale = Math.min((w * 0.47) / ex, (h * 0.44) / ey) * view.zoom;
+}
+function resetView() { view.x = view.y = 0; view.zoom = 1; viewChanged(); }
+function viewChanged() {
+  $('#resetView').hidden = view.zoom === 1 && !view.x && !view.y;
+  moved = true;
+}
+function zoomAt(px, py, factor) {
+  const box = canvas.getBoundingClientRect();
+  const dx = (px - box.left - box.width / 2) * dpr, dy = (py - box.top - box.height / 2) * dpr;
+  const zoom = clamp(view.zoom * factor, 0.5, 200), before = view.scale, after = (before * zoom) / view.zoom;
+  view.x += dx / before - dx / after;
+  view.y += dy / before - dy / after;
+  view.zoom = zoom;
+  fit();
+  viewChanged();
+}
+const pointers = new Map();
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, e); });
+canvas.addEventListener('pointermove', (e) => {
+  const last = pointers.get(e.pointerId);
+  if (!last) return;
+  const other = [...pointers.values()].find((p) => p.pointerId !== e.pointerId);
+  const share = other ? 0.5 : 1;
+  view.x -= ((e.clientX - last.clientX) * dpr * share) / view.scale;
+  view.y -= ((e.clientY - last.clientY) * dpr * share) / view.scale;
+  if (other) {
+    const d = (p) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
+    zoomAt((e.clientX + other.clientX) / 2, (e.clientY + other.clientY) / 2, d(e) / Math.max(1, d(last)));
+  }
+  pointers.set(e.pointerId, e);
+  viewChanged();
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => pointers.delete(e.pointerId));
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const unit = e.deltaMode === 1 ? 16 : 1;
+  zoomAt(e.clientX, e.clientY, Math.exp(-clamp(e.deltaY * unit, -120, 120) * (e.ctrlKey ? 0.01 : 0.0025)));
+}, { passive: false });
+canvas.addEventListener('dblclick', (e) => zoomAt(e.clientX, e.clientY, 2));
+canvas.addEventListener('keydown', (e) => {
+  const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const box = canvas.getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  if (pan) { view.x += (pan[0] * 60 * dpr) / view.scale; view.y += (pan[1] * 60 * dpr) / view.scale; viewChanged(); }
+  else if (e.key === '+' || e.key === '=') zoomAt(cx, cy, 1.4);
+  else if (e.key === '-') zoomAt(cx, cy, 1 / 1.4);
+  else return;
+  e.preventDefault();
+});
+
+/* ---------- link state ---------- */
+let saveTimer;
+function link(p = state) {
+  const q = new URLSearchParams();
+  for (const k of KEYS) {
+    const s = sweeps[k];
+    q.set(k, round(p[k]) + (s.on ? `~${s.from}~${s.to}~${s.seconds}` : ''));
+  }
+  q.set('color', state.scheme.id);
+  q.set('by', state.byJump ? 'jump' : 'density');
+  if (state.exposure) q.set('exposure', state.exposure);
+  return '#' + q;
+}
+function saveSoon(p) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => history.replaceState(null, '', link(p)), 300);
+}
+function load() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const run = [];
+  for (const k of KEYS) {
+    if (!q.get(k)) continue;
+    const [v, from, to, secs] = q.get(k).split('~').map(Number);
+    if (Number.isFinite(v)) state[k] = clamp(v, -LIMIT, LIMIT);
+    if ([from, to, secs].every(Number.isFinite)) {
+      const [lo, hi] = [clamp(from, -LIMIT, LIMIT), clamp(to, -LIMIT, LIMIT)].sort((m, n) => m - n);
+      Object.assign(sweeps[k], { from: lo, to: hi, seconds: clamp(secs, 2, 600) });
+      run.push(k);
+    }
+  }
+  state.exposure = clamp(+q.get('exposure') || 0, -2.5, 2.5);
+  $('#exposure').value = state.exposure;
+  setScheme(SCHEMES.find((s) => s.id === q.get('color')) || SCHEMES[0]);
+  setBy(['jump', 'density'].includes(q.get('by')) ? q.get('by') : state.scheme.by || 'density');
+  KEYS.forEach(stopSweep);
+  // Someone who asked for less motion gets the still; the ranges are ready to play.
+  lastSwept = run;
+  if (!calm.matches) run.forEach(startSweep);
+  showAnimate();
+  dirty = true;
+}
+addEventListener('hashchange', () => { morph = null; load(); });
+
+/* ---------- frame loop ---------- */
+let renderer = null, passes = 4, lastFrame = 0, slow = 16, lastCheck = 0;
+function resize() {
+  const box = stage.getBoundingClientRect();
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(box.width * dpr)), h = Math.max(1, Math.round(box.height * dpr));
+  if (canvas.width === w && canvas.height === h && renderer?.targets) return;
+  renderer.resize(w, h);
+  moved = true;
+}
+function checkOrbit() {
+  const n = settlesInto(state);
+  dot = n ? 5 * dpr : 1;
+  const el = $('#notice');
+  el.hidden = !n;
+  if (n) el.textContent = n === 1 ? 'These values settle onto a single point. Try nudging a or b.' : `These values settle into a loop of ${n} points. Try nudging a or b.`;
+}
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const t = ms / 1000;
+  if (morph) {
+    const u = Math.min(1, Math.max(0, (t - morph.start) / 1.6)), e = u * u * (3 - 2 * u);
+    for (const k of KEYS) state[k] = u === 1 ? morph.to[k] : morph.from[k] + (morph.to[k] - morph.from[k]) * e;
+    if (u === 1) morph = null;
+    dirty = true;
+  }
+  for (const k of KEYS) if (sweeps[k].on) { state[k] = sweepValue(sweeps[k], t); dirty = true; }
+
+  slow += (Math.min(100, ms - lastFrame) - slow) * 0.15;
+  lastFrame = ms;
+  const changed = dirty;
+  const settled = !morph && !active().length;
+  if (dirty) {
+    showValues();
+    if (settled || t - lastCheck > 0.25) { checkOrbit(); lastCheck = t; }
+    renderer.scatter();
+  }
+  if (dirty || moved) fit();
+  if (moved || (changed && settled)) renderer.clear();
+  dirty = moved = false;
+
+  if (!renderer.done) {
+    // Spend whatever the display's frame rate leaves us.
+    passes = clamp(passes * (slow < 17.5 ? 1.04 : slow > 19 ? 0.85 : 1), 1, 48);
+    renderer.accumulate(state, view, Math.round(passes), changed ? 0.6 : 1, dot);
+    repaint = true;
+  }
+  if (repaint) renderer.present(state, view, state.exposure, state.byJump);
+  repaint = false;
+}
+
+/* ---------- buttons, keys, tooltips ---------- */
+function flash(button, text) {
+  button.dataset.label ??= button.textContent;
+  button.textContent = text;
+  clearTimeout(button.timer);
+  button.timer = setTimeout(() => { button.textContent = button.dataset.label; }, 1600);
+}
+function togglePanel() {
+  const hidden = document.body.classList.toggle('bare');
+  $('#togglePanel').textContent = hidden ? 'Show controls' : 'Hide controls';
+  $('#togglePanel').setAttribute('aria-expanded', !hidden);
+}
+$('#animate').onclick = toggleAnimate;
+$('#surprise').onclick = () => goTo(randomShape());
+$('#resetView').onclick = resetView;
+$('#togglePanel').onclick = togglePanel;
+$('#about').onclick = () => $('#aboutBox').showModal();
+$('#aboutBox').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+$('#exposure').oninput = (e) => { state.exposure = +e.target.value; repaint = true; saveSoon(); };
+document.querySelectorAll('[name=by]').forEach((r) => { r.onchange = () => { chosenBy = r.value; setBy(r.value); saveSoon(); }; });
+$('#save').onclick = () => {
+  if (!renderer) return;
+  // The drawing buffer is only readable in the same task it was drawn.
+  renderer.present(state, view, state.exposure, state.byJump);
+  canvas.toBlob((blob) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `clifford_${KEYS.map((k) => round(state[k])).join('_')}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    flash($('#save'), 'Saved');
+  });
+};
+$('#share').onclick = async () => {
+  history.replaceState(null, '', link(morph?.to));
+  try { await navigator.clipboard.writeText(location.href); flash($('#share'), 'Copied'); }
+  catch { flash($('#share'), 'Copy from address bar'); }
+};
+addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || $('#aboutBox').open || e.target.matches('input[type=number]')) return;
+  if (e.key === ' ' && !e.target.closest('button, input, a')) { e.preventDefault(); toggleAnimate(); }
+  else if (e.key === 'r') goTo(randomShape());
+  else if (e.key === 'h') togglePanel();
+  else if (e.key === '0') resetView();
+});
+const tip = $('#tip');
+function showTip(e) {
+  const el = e.target.closest?.('[data-tip]');
+  if (!el || (e.type === 'focusin' && !e.target.matches(':focus-visible'))) { tip.hidden = true; return; }
+  tip.textContent = el.dataset.tip;
+  tip.hidden = false;
+  const b = el.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  tip.style.left = clamp(b.left + b.width / 2 - t.width / 2, 8, innerWidth - t.width - 8) + 'px';
+  tip.style.top = (b.top > t.height + 12 ? b.top - t.height - 6 : b.bottom + 6) + 'px';
+}
+addEventListener('pointerover', showTip);
+addEventListener('focusin', showTip);
+addEventListener('scroll', () => { tip.hidden = true; }, true);
+
+/* ---------- start ---------- */
+buildRows();
+buildChoices();
+try { renderer = new Renderer(canvas); } catch (err) { console.error(err); }
+load();
+showValues();
+if (renderer) {
+  resize();
+  new ResizeObserver(resize).observe(stage);
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
+  canvas.addEventListener('webglcontextrestored', () => location.reload());
+  requestAnimationFrame(frame);
+} else {
+  $('#notice').hidden = false;
+  $('#notice').textContent = 'This browser can’t draw the attractor. It needs WebGL 2 with float textures; try a current Chrome, Safari, Firefox or Edge.';
+}

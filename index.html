@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clifford Attractor</title>
+<meta name="description" content="Set a, b, c and d, or sweep them through a range, and watch the Clifford attractor change shape.">
+<meta property="og:title" content="Clifford Attractor">
+<meta property="og:description" content="Set a, b, c and d, or sweep them through a range, and watch the shape change.">
+<meta property="og:image" content="https://jeffehobbs.github.io/clifford/preview.png">
+<meta property="og:url" content="https://jeffehobbs.github.io/clifford/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;1,400;1,500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="view" tabindex="0" role="img" aria-label="Clifford attractor. Drag to pan, scroll or pinch to zoom."></canvas>
+  <div class="formula" id="formula" aria-hidden="true">
+    <p><i>x</i> ← sin(<b data-v="a"></b> <i>y</i>) <span data-s="c"></span> <b data-v="c"></b> cos(<b data-v="a"></b> <i>x</i>)</p>
+    <p><i>y</i> ← sin(<b data-v="b"></b> <i>x</i>) <span data-s="d"></span> <b data-v="d"></b> cos(<b data-v="b"></b> <i>y</i>)</p>
+  </div>
+  <p class="notice" id="notice" role="status" hidden></p>
+  <div class="stage-tools">
+    <button id="resetView" hidden>Reset view</button>
+    <button id="togglePanel" aria-expanded="true" aria-controls="panel">Hide controls</button>
+  </div>
+</main>
+
+<aside class="panel" id="panel" aria-label="Controls">
+  <h1>Clifford Attractor</h1>
+
+  <section aria-label="Values">
+    <div id="params"></div>
+    <div class="actions">
+      <button class="primary" id="animate">Animate all</button>
+      <button id="surprise">Surprise me</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Shapes</h2>
+    <div class="shapes" id="shapes"></div>
+  </section>
+
+  <section>
+    <h2>Color</h2>
+    <div class="schemes" id="schemes" role="radiogroup" aria-label="Color scheme"></div>
+    <div class="line">
+      <span id="byLabel">Color by</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="byLabel">
+        <label data-tip="Darker or brighter where the path visits more often"><input type="radio" name="by" value="density" checked><span>Density</span></label>
+        <label data-tip="Hue follows how far each point jumped to get there"><input type="radio" name="by" value="jump"><span>Jump length</span></label>
+      </div>
+    </div>
+    <label class="line"><span>Exposure</span><input type="range" id="exposure" min="-2.5" max="2.5" step="0.05" value="0"></label>
+  </section>
+
+  <footer>
+    <button id="save">Save image</button>
+    <button id="share">Copy link</button>
+    <button id="about">About</button>
+  </footer>
+</aside>
+
+<dialog id="aboutBox" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle">About this picture</h2>
+  <p>Start with any point. Put its <i>x</i> and <i>y</i> through two short equations to get a new point, then do it again, hundreds of millions of times. The points never settle down, yet they never leave this shape. That shape is a strange attractor.</p>
+  <div class="about-eq">
+    <p><i>x</i><sub>n+1</sub> = sin(<i>a y</i><sub>n</sub>) + <i>c</i> cos(<i>a x</i><sub>n</sub>)</p>
+    <p><i>y</i><sub>n+1</sub> = sin(<i>b x</i><sub>n</sub>) + <i>d</i> cos(<i>b y</i><sub>n</sub>)</p>
+  </div>
+  <p>The equations are attributed to Clifford Pickover. The opening view recreates <a href="https://commons.wikimedia.org/wiki/File:Clifford_att1.png">an image by Yami89</a>, shown in Denise Gaskins’ story <a href="https://denisegaskins.com/alexandria-jones-and-the-strange-attractor/">Alexandria Jones and the Strange Attractor</a>. Several of the shapes use values published by <a href="https://paulbourke.net/fractals/clifford/">Paul Bourke</a>. The prismatic coloring follows <a href="https://observablehq.com/@rreusser/clifford-and-de-jong-attractors-revised-coloring">a notebook by Ricky Reusser</a>.</p>
+  <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>R</kbd> surprises, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
