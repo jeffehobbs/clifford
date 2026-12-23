@@ -9,19 +9,21 @@ export const extent = ({ c, d }) => [1 + Math.abs(c), 1 + Math.abs(d)];
 
 // True when orbits collapse onto a point, a short loop or a few specks: nothing worth drawing.
 // Several starts, because one can fall into a loop while the rest roam.
+// Some orbits roam for thousands of steps before they collapse; PATIENT waits those out.
 const STARTS = [[0.1, 0.1], [-1.3, 0.7], [0.9, -1.6]];
+export const PATIENT = 60000;
 const cells = new Uint32Array(64 * 64);
 let stamp = 0;
-export function collapses(p) {
+export function collapses(p, settle = 2500) {
   const [ex, ey] = extent(p);
   for (let [x, y] of STARTS) {
     let seen = 0;
     stamp++;
-    for (let i = 0; i < 4000; i++) {
+    for (let i = 0; i < settle + 1500; i++) {
       const nx = Math.sin(p.a * y) + p.c * Math.cos(p.a * x);
       y = Math.sin(p.b * x) + p.d * Math.cos(p.b * y);
       x = nx;
-      if (i < 2500) continue;
+      if (i < settle) continue;
       const cell = ((y / ey + 1) * 31.99 | 0) * 64 + ((x / ex + 1) * 31.99 | 0);
       if (cells[cell] !== stamp) { cells[cell] = stamp; if (++seen > 60) return false; }
     }
@@ -49,7 +51,7 @@ export function randomShape(rand = Math.random) {
   let p;
   for (let i = 0; i < 300; i++) {
     p = { a: pick(1.1, 2.1), b: pick(1.1, 2.1), c: pick(0.3, 2), d: pick(0.3, 2) };
-    if (collapses(p)) continue;
+    if (collapses(p, PATIENT)) continue;
     const filled = histogram(p, 48, 12000).reduce((n, v) => n + (v > 0), 0);
     if (filled > 48 * 48 * 0.4) break; // reject thin, wiry orbits
   }

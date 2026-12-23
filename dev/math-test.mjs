@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { step, extent, collapses, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
+import { step, extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from '../math.js';
 import { SCHEMES, gradient, rgb } from '../schemes.js';
 
 const original = { a: 1.5, b: -1.8, c: 1.6, d: 2 };
 assert.deepEqual(step(0, 0, original), [1.6, 2]);
 assert.equal(collapses(original), false);
 assert.ok(collapses({ a: 0, b: 0, c: 1, d: 1 }));
+// A four-point loop, and a point reached only after a long wander.
+assert.ok(collapses({ a: 1.5, b: 0.41, c: -1.44, d: 0.76 }));
+assert.ok(collapses({ a: 1.835, b: -1.555, c: 2.172, d: -1.899 }, PATIENT));
 let [x, y] = [0.1, 0.1];
 const [ex, ey] = extent(original);
 for (let i = 0; i < 1e5; i++) { [x, y] = step(x, y, original); assert.ok(Math.abs(x) <= ex && Math.abs(y) <= ey); }

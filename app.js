@@ -1,4 +1,4 @@
-import { extent, collapses, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
+import { extent, collapses, PATIENT, histogram, randomShape, sweepValue, sweepPhase } from './math.js';
 import { SCHEMES, gradient, labGradient } from './schemes.js';
 import { Renderer } from './renderer.js';
 
@@ -359,7 +359,7 @@ function frame(ms) {
   if (dirty) {
     showValues();
     renderer.scatter();
-    const bad = collapses(state);
+    const bad = collapses(state, settled ? PATIENT : undefined);
     // Mid-morph, hold the last good picture; the shape at the end is always a full one.
     hold = bad;
     if (!morph) {
