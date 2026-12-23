@@ -15,8 +15,9 @@ y ← sin(b x) + d cos(b y)
 - Drag to pan, scroll or pinch to zoom, double-click to zoom in.
 - Press **Play sound** to hear the shape. See below.
 - The address bar holds the values, ranges, colors and sound settings, so any view can be linked. Images save as PNG.
+- **Full screen** leaves only the picture. iPhone Safari has no full screen for pages, so use Share, Add to Home Screen there.
 
-Keys: `Space` animate or stop, `M` sound, `R` surprise, `H` hide controls, `0` reset view.
+Keys: `Space` animate or stop, `M` sound, `R` surprise, `F` full screen, `H` hide controls, `0` reset view.
 
 ## Sound
 

@@ -12,6 +12,11 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#07060f">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Clifford">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap">
@@ -24,6 +29,7 @@
   <p class="notice" id="notice" role="status" hidden></p>
   <div class="stage-tools">
     <button id="resetView" hidden>Reset view</button>
+    <button id="fullscreen" hidden>Full screen</button>
     <button id="togglePanel" aria-expanded="true" aria-controls="panel">Hide controls</button>
   </div>
 </main>
@@ -105,7 +111,7 @@
   <p>The bright edges are creases, where the equations fold the plane over itself. Sound follows one crease at a time with a pen: the melody climbs when the line climbs, runs where it is steep and lingers where it levels off. A lower voice follows the same line at half speed. Each crease is sung as a verse, the verse again, the next stretch of the line, then the verse once more. While a value sweeps, the tune bends with the picture.</p>
   <p>Choose Jumps to hear the equations themselves. Each step lands on the picture and sounds a note: left is low, right is high, and longer jumps are louder. Every eight notes the walk goes back to where it began, so while a value sweeps you hear the same phrase drift into a new one. A second voice plays it at a third of the speed.</p>
   <p>Either way, <i>a</i> tunes the scale, <i>b</i> sets the pace, <i>c</i> widens the melody and <i>d</i> colors the tone, from pure near 0 to bright at 2.5 and beyond. When <i>d</i> is negative, the lower voice plays upside down.</p>
-  <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>M</kbd> plays or stops the sound, <kbd>R</kbd> surprises, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
+  <p>Keys: <kbd>Space</kbd> animates or stops, <kbd>M</kbd> plays or stops the sound, <kbd>R</kbd> surprises, <kbd>F</kbd> fills the screen, <kbd>H</kbd> hides the controls, <kbd>0</kbd> resets the view.</p>
   <p><a href="https://github.com/jeffehobbs/clifford">Source code on GitHub</a></p>
   <form method="dialog"><button class="primary">Close</button></form>
 </dialog>

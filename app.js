@@ -505,15 +505,15 @@ function flash(button, text) {
   clearTimeout(button.timer);
   button.timer = setTimeout(() => { button.textContent = button.dataset.label; }, 1600);
 }
-function togglePanel() {
-  const hidden = document.body.classList.toggle('bare');
+function togglePanel(force) {
+  const hidden = document.body.classList.toggle('bare', force);
   $('#togglePanel').textContent = hidden ? 'Show controls' : 'Hide controls';
   $('#togglePanel').setAttribute('aria-expanded', !hidden);
 }
 $('#animate').onclick = toggleAnimate;
 $('#surprise').onclick = () => goTo(randomShape());
 $('#resetView').onclick = resetView;
-$('#togglePanel').onclick = togglePanel;
+$('#togglePanel').onclick = () => togglePanel();
 $('#about').onclick = () => $('#aboutBox').showModal();
 $('#aboutBox').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
 $('#exposure').oninput = (e) => { state.exposure = +e.target.value; repaint = true; saveSoon(); };
@@ -543,7 +543,60 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'r') goTo(randomShape());
   else if (e.key === 'h') togglePanel();
   else if (e.key === '0') resetView();
+  else if (e.key === 'f') toggleFullscreen();
 });
+
+/* ---------- full screen ---------- */
+// Full screen shows only the picture; leaving it puts the controls back as they were.
+let wasBare = false;
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const immersed = () => installed || !!document.fullscreenElement;
+$('#fullscreen').hidden = !document.fullscreenEnabled;
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.fullscreenEnabled) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+}
+$('#fullscreen').onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  if (on) {
+    wasBare = document.body.classList.contains('bare');
+    // Off the button, or Space would press it again instead of animating.
+    canvas.focus({ focusVisible: false });
+  }
+  togglePanel(on || wasBare);
+  $('#fullscreen').textContent = on ? 'Exit full screen' : 'Full screen';
+  stir();
+});
+// With only the picture up, the pointer and buttons fade until something moves.
+let idle, lastAt = '';
+function stir(e) {
+  if (e?.type === 'pointermove') {
+    // Browsers also send moves when the page shifts under a still pointer.
+    const at = `${e.screenX},${e.screenY}`;
+    if (at === lastAt) return;
+    lastAt = at;
+  }
+  document.body.classList.remove('idle');
+  clearTimeout(idle);
+  if (immersed()) idle = setTimeout(() => document.body.classList.toggle('idle', document.body.classList.contains('bare')), 3000);
+}
+for (const t of ['pointermove', 'pointerdown', 'keydown']) addEventListener(t, stir);
+// Keep the display awake while it is showing or playing something in full screen.
+let wake = null, asking = false;
+setInterval(async () => {
+  const want = immersed() && !document.hidden && (playing || active().length > 0);
+  if (asking || want === !!wake || !navigator.wakeLock) return;
+  asking = true;
+  try {
+    if (want) {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    } else await wake.release();
+  } catch { /* refused, for example on low battery */ }
+  asking = false;
+}, 1000);
+
 const tip = $('#tip');
 function showTip(e) {
   const el = e.target.closest?.('[data-tip]');
