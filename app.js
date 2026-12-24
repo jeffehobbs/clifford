@@ -415,6 +415,8 @@ function load() {
   setScheme(SCHEMES.find((s) => s.id === q.get('color')) || SCHEMES[0]);
   setBy(['jump', 'density'].includes(q.get('by')) ? q.get('by') : state.scheme.by || 'density');
   KEYS.forEach(stopSweep);
+  // A plain visit opens animated; a link to a still shape stays still.
+  if (!KEYS.some((k) => q.get(k))) run.push(...KEYS);
   // Someone who asked for less motion gets the still; the ranges are ready to play.
   lastSwept = run;
   if (!calm.matches) run.forEach(startSweep);
